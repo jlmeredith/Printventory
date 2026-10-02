@@ -1,0 +1,38 @@
+# Printventory (server mode) on n1 / Unraid, behind the caddy-edge vhost
+# https://printventory.home.jlmeredith.me (LAN-only via Pi-hole; the app has NO auth, never expose publicly).
+# Real stack: /mnt/user/appdata/printventory/ — registered with Compose Manager (autostart).
+services:
+  printventory:
+    image: printventory/printventory:2.2.14
+    container_name: printventory
+    restart: unless-stopped
+    command: ["--server"]
+    environment:
+      TZ: America/New_York
+      # Model library on the array; drop STL/3MF files here (SMB: \\linkstationn1\libraries\3d-models).
+      STL_HOME: /mnt/models
+      PRINTVENTORY_PREVIEW_3MF_WORKER_MEMORY_MB: "512"
+      PRINTVENTORY_PREVIEW_3MF_MAX_FILE_SIZE_MB: "200"
+      PRINTVENTORY_GPU: swiftshader
+    volumes:
+      - ./data:/root/.config/printventory
+      - /mnt/user/libraries/3d-models:/mnt/models
+      # Other locations (the M4 Mac, other PCs/NAS): mount them as SMB shares with Unassigned Devices,
+      # then add each folder in Settings -> STL Home. rslave so shares mounted later still appear.
+      - /mnt/remotes:/mnt/remotes:rslave
+    # LAN fallback port (5000 is free on n1); primary entry is the edge vhost.
+    ports:
+      - "5050:5000"
+    networks:
+      - n1-edge
+    # n1 has 15 GB and no swap: hard ceiling so a big scan can't push the OOM killer onto neighbours.
+    # V8 heap auto-sizes to ~60% of this.
+    mem_limit: 6g
+    mem_reservation: 1g
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+networks:
+  n1-edge:
+    name: n1-edge
+    external: true
